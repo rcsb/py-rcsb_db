@@ -45,24 +45,28 @@ class TimeUtil(object):
     def getWeekSignature(self, yyyy, mm, dd):
         """Return week in year signature (e.g. 2018_21) for the input date (year, month and day).
 
+        The signature is the ISO 8601 week number paired with its ISO year, which differs from the calendar
+        year for dates near the year boundary (e.g. 2024-12-31 -> 2025_01, 2027-01-01 -> 2026_53).
+
         Args:
             yyyy (int): year
             mm (int): month in year (1-12)
             dd (int): day in month (1-##)
 
         Returns:
-            str: week in year signature (<yyyy>_<week_number>)
+            str: week in year signature (<iso_year>_<iso_week_number>)
         """
-        return datetime.date(yyyy, mm, dd).strftime("%Y_%V")
+        isoYear, isoWeek, _ = datetime.date(yyyy, mm, dd).isocalendar()
+        return f"{isoYear:04d}_{isoWeek:02d}"
 
     def getCurrentWeekSignature(self):
-        """Return the curren tweek in year signature (e.g. 2018_21).
+        """Return the current week in year signature (e.g. 2018_21) - see getWeekSignature().
 
         Returns:
-            str: week in year signature (<yyyy>_<week_number>)
+            str: week in year signature (<iso_year>_<iso_week_number>)
         """
         dt = datetime.date.today()
-        return dt.strftime("%Y_%V")
+        return self.getWeekSignature(dt.year, dt.month, dt.day)
 
     def getDateTimeObj(self, tS):
         """Return a datetime object corresponding to the input timestamp string.
