@@ -23,6 +23,7 @@ import logging
 import os
 import time
 import unittest
+from unittest import mock
 
 from rcsb.db.utils.TimeUtil import TimeUtil
 
@@ -83,10 +84,42 @@ class TimeUtilTests(unittest.TestCase):
             logger.exception("Failing with %s", str(e))
             self.fail()
 
+    def testWeekSignatureIsoYear(self):
+        """Verify that week signatures pair the ISO 8601 week number with its ISO year at year boundaries."""
+        tU = TimeUtil()
+        for (yyyy, mm, dd), expected in [
+            ((42, 6, 15), "0042_24"),
+            ((2018, 5, 23), "2018_21"),
+            ((2024, 12, 29), "2024_52"),
+            ((2024, 12, 30), "2025_01"),
+            ((2024, 12, 31), "2025_01"),
+            ((2025, 1, 1), "2025_01"),
+            ((2022, 1, 1), "2021_52"),
+            ((2022, 1, 3), "2022_01"),
+            ((2020, 12, 31), "2020_53"),
+            ((2021, 1, 1), "2020_53"),
+            ((2021, 1, 4), "2021_01"),
+            ((2026, 12, 31), "2026_53"),
+            ((2027, 1, 1), "2026_53"),
+            ((2027, 1, 3), "2026_53"),
+            ((2027, 1, 4), "2027_01"),
+        ]:
+            with self.subTest(date=f"{yyyy:04d}-{mm:02d}-{dd:02d}"):
+                self.assertEqual(tU.getWeekSignature(yyyy, mm, dd), expected)
+
+        for mockedDate, expected in [
+            ((2024, 12, 30), "2025_01"),
+            ((2027, 1, 3), "2026_53"),
+        ]:
+            with self.subTest(today=mockedDate), mock.patch("rcsb.db.utils.TimeUtil.datetime", wraps=datetime) as mockDatetime:
+                mockDatetime.date.today.return_value = datetime.date(*mockedDate)
+                self.assertEqual(tU.getCurrentWeekSignature(), expected)
+
 
 def timeStampSuite():
     suiteSelect = unittest.TestSuite()
     suiteSelect.addTest(TimeUtilTests("testTimeStamps"))
+    suiteSelect.addTest(TimeUtilTests("testWeekSignatureIsoYear"))
     return suiteSelect
 
 
