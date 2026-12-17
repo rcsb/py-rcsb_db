@@ -21,6 +21,8 @@
 #   2-Aug-2025  bv add methods to support nested subcategories needed for merging ExDB and DW
 #  13-Aug-2025 dwp add support for making manually-configured categories "required" in schema, even in "min" validation mode;
 #                  add support for "MIN_LENGTH" ("minLength") and "MAX_LENGTH" ("maxLength") configured attribute properties
+#  17-Dec-2026  bv add getAttributeSuggestContexts() for the rcsb_suggest_context schema extension, read from the
+#                  configuration section collection_attribute_suggest_contexts
 ##
 """
 Inject additional document information into a schema definition.
@@ -56,6 +58,7 @@ class DocumentDefinitionHelper(object):
         self.__cfgD = self.__cfgOb.exportConfig(sectionName=sectionName)
         self.__searchTypeD = {}
         self.__searchTypeAttributeD = {}
+        self.__suggestTypeD = {}
         self.__attributeDescriptionD = {}
         self.__categoryNested = {}
         self.__subCategoryNested = {}
@@ -516,6 +519,71 @@ class DocumentDefinitionHelper(object):
         except Exception as e:
             logger.debug("Failing with %s", str(e))
         return {}
+
+    def __prepareAttributeSuggestContexts(self):
+        """Read the suggestion context configuration.
+
+        Example:
+
+        collection_attribute_suggest_contexts:
+            pdbx_core_entry:
+                - SUGGEST_TYPE: completion
+                  ATTRIBUTE_NAMES:
+                  - exptl.method
+                  - audit_author.name
+                - SUGGEST_TYPE: n-grams
+                  ATTRIBUTE_NAMES:
+                  - audit_author.name
+                  - struct.title
+            entity_members: []
+
+        Attributes and collections not listed here have no suggestion contexts.
+
+        returns:
+            dict : {collectionName: {(category, attribute): [suggest type, ...], }, }  ({} if the section is absent)
+
+        """
+        # supported suggestion contexts (rcsb_suggest_context), in the order they are reported
+        suggestTypes = ("completion", "n-grams")
+        cD = {}
+        try:
+            sectionD = self.__cfgD.get("collection_attribute_suggest_contexts") if self.__cfgD else None
+            if not sectionD:
+                logger.debug("No collection_attribute_suggest_contexts configuration")
+                return cD
+            for collectionName, tDL in sectionD.items():
+                aD = {}
+                for tD in tDL or []:
+                    suggestType = tD.get("SUGGEST_TYPE")
+                    if suggestType not in suggestTypes:
+                        logger.error("Collection %s unsupported suggest type %r", collectionName, suggestType)
+                        continue
+                    for atName in tD.get("ATTRIBUTE_NAMES") or []:
+                        ff = str(atName).split(".")
+                        if len(ff) != 2:
+                            logger.error("Collection %s bad attribute name for suggest type %r", collectionName, atName)
+                            continue
+                        aD.setdefault((ff[0], ff[1]), set()).add(suggestType)
+                cD[collectionName] = {tup: [st for st in suggestTypes if st in sS] for tup, sS in aD.items()}
+        except Exception as e:
+            logger.exception("Failing with %s", str(e))
+        return cD
+
+    def getAttributeSuggestContexts(self, collectionName, categoryName, attributeName):
+        """Return the suggestion contexts (rcsb_suggest_context) configured for the input collection/item
+        in collection_attribute_suggest_contexts.
+
+        returns:
+            list : [suggest context, ...] (e.g. ["completion", "n-grams"]), or [] if none are configured
+
+        """
+        try:
+            if not self.__suggestTypeD:
+                self.__suggestTypeD = self.__prepareAttributeSuggestContexts()
+            return list(self.__suggestTypeD.get(collectionName, {}).get((categoryName, attributeName), []))
+        except Exception as e:
+            logger.debug(" ---- Collection %r categoryName %r attributeName %r failing with %s", collectionName, categoryName, attributeName, str(e))
+        return []
 
     def isTextSearchType(self, categoryName, attributeName):
         _ = categoryName
