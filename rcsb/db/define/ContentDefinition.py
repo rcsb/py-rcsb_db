@@ -18,6 +18,7 @@
 #  24-Jan-2022 dwp Exclude all categories beginning with "ma_" from being mandatory
 #                  (temporarily hardcoded here until new configuration file section added to achieve same effect)
 #   6-Aug-2025 dwp rename "databaseName" -> "collectionGroupName" to generalize terminology
+#  17-Dec-2026  bv Add SUGGEST_CONTEXTS to attribute features
 #
 ##
 """
@@ -548,6 +549,7 @@ class ContentDefinition(object):
                 "ENUMS": None,
                 "ENUMS_ANNOTATED": None,
                 "SEARCH_CONTEXTS": None,
+                "SUGGEST_CONTEXTS": None,
             }
             fD["TYPE_CODE"] = self.__dApi.getTypeCode(catName, atName)
             fD["TYPE_CODE_ALT"] = self.__dApi.getTypeCodeAlt(catName, atName)

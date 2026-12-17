@@ -10,6 +10,7 @@
 #     29-Nov-2018 jdw add selected build tests
 #     31-Mar-2019 jdw add test to generate schema with $ref to represent parent/child relationsip
 #     24-Aug-2019 jdw change over to SchemaProvider()
+#     17-Dec-2026  bv add test for the rcsb_suggest_context schema extension
 ##
 """
 Tests for utilities employed to construct local and json schema defintions from
@@ -23,6 +24,7 @@ __email__ = "jwest@rcsb.rutgers.edu"
 __license__ = "Apache 2.0"
 
 
+import json
 import logging
 import os
 import time
@@ -171,6 +173,29 @@ class SchemaDefBuildTests(unittest.TestCase):
                     for level in self.__validationLevels:
                         self.__schP.makeSchema(databaseName, collectionName, encodingType=schemaType, level=level, saveSchema=True, extraOpts="addParentRefs|addPrimaryKey")
 
+    def testSuggestContextInSchema(self):
+        """rcsb_suggest_context is written next to rcsb_search_context in JSON schemas with RCSB extensions"""
+        cD = self.__schP.makeSchema("pdbx_core", "pdbx_core_entry", encodingType="JSON", level="full", saveSchema=False)
+
+        def getAttributeProperties(catName, atName):
+            catD = cD["properties"][catName]
+            catD = catD["items"] if "items" in catD else catD
+            return catD["properties"][atName]
+
+        expectD = {
+            ("exptl", "method"): ["completion"],
+            ("audit_author", "name"): ["completion", "n-grams"],
+            ("struct", "title"): ["n-grams"],
+        }
+        for (catName, atName), expL in expectD.items():
+            atPropD = getAttributeProperties(catName, atName)
+            self.assertEqual(atPropD.get("rcsb_suggest_context"), expL, "%s.%s" % (catName, atName))
+        # no suggestion context for numeric (default-match) attributes -
+        self.assertNotIn("rcsb_suggest_context", getAttributeProperties("cell", "angle_alpha"))
+        # never written to BSON schemas -
+        bD = self.__schP.makeSchema("pdbx_core", "pdbx_core_entry", encodingType="BSON", level="full", saveSchema=False)
+        self.assertNotIn("rcsb_suggest_context", json.dumps(bD))
+
     @unittest.skip("Troubleshooting test")
     def testGetCollectionObjects(self):
         sP = os.path.join(self.__cachePath, "json_schema_definitions", "json-full-db-pdbx_core-col-pdbx_core_nonpolymer_entity.json")
@@ -186,6 +211,7 @@ def schemaBuildSuite():
     suiteSelect.addTest(SchemaDefBuildTests("testBuildSchemaDefs"))
     suiteSelect.addTest(SchemaDefBuildTests("testBuildCollectionSchema"))
     suiteSelect.addTest(SchemaDefBuildTests("testCompareSchemaCategories"))
+    suiteSelect.addTest(SchemaDefBuildTests("testSuggestContextInSchema"))
     return suiteSelect
 
 

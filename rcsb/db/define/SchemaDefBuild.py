@@ -32,6 +32,7 @@
 #  6-Aug-2025 dwp rename "databaseName" -> "collectionGroupName" to generalize terminology
 # 13-Aug-2025 dwp add support for making manually-configured categories "required" in schema, even in "min" validation mode;
 #                 add support for "MIN_LENGTH" ("minLength") and "MAX_LENGTH" ("maxLength") configured attribute properties
+# 17-Dec-2026  bv add the rcsb_suggest_context schema extension (completion, n-grams) from DocumentDefinitionHelper
 ##
 """
 Integrate dictionary metadata and file based (type/coverage) into internal and JSON/BSON schema defintions.
@@ -533,6 +534,7 @@ class SchemaDefBuild(object):
         for atName, fD in aD.items():
             ascL = documentDefHelper.getAttributeSearchContexts(collectionName, catName, atName)
             fD["SEARCH_CONTEXTS"] = ascL
+            fD["SUGGEST_CONTEXTS"] = documentDefHelper.getAttributeSuggestContexts(collectionName, catName, atName)
             # logger.info("collectionName %r catName %r atName %r context %r", collectionName, catName, atName, ascL)
             fD["IS_NESTED"] = documentDefHelper.isCategoryNested(collectionName, catName)
             fD["SEARCH_PRIORITY"] = documentDefHelper.getAttributeTextSearchPriority(collectionName, catName, atName)
@@ -1272,6 +1274,8 @@ class SchemaDefBuild(object):
 
                 if fD["SEARCH_CONTEXTS"]:
                     atPropD["rcsb_search_context"] = fD["SEARCH_CONTEXTS"]
+                if fD.get("SUGGEST_CONTEXTS"):
+                    atPropD["rcsb_suggest_context"] = fD["SUGGEST_CONTEXTS"]
                 if "SEARCH_PRIORITY" in fD and fD["SEARCH_PRIORITY"]:
                     atPropD["rcsb_full_text_priority"] = int(fD["SEARCH_PRIORITY"])
                 if fD["UNITS"]:

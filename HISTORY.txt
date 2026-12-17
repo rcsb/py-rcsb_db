@@ -403,3 +403,6 @@
                      for fetch()/fetchBatched(); MongoDbUtil(..., cfgOb=...) reads the paged-fetch/count defaults from the
                      configuration (MONGO_DB_FETCH_BATCH_SIZE, MONGO_DB_FETCH_BATCH_TIMEOUT_SECONDS,
                      MONGO_DB_FETCH_MAX_RETRIES, MONGO_DB_FETCH_RETRY_DELAY_SECONDS, MONGO_DB_COUNT_TIMEOUT_SECONDS)
+ 17-Dec-2026  V1.819 Add the rcsb_suggest_context JSON schema extension, which separates suggestion behavior from
+                     rcsb_search_context. Values (completion, n-grams) are read from the new configuration section
+                     collection_attribute_suggest_contexts; attributes and collections not listed there get none

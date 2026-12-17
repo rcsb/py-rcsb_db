@@ -5,6 +5,7 @@
 # Version: 0.001
 #
 # Update:
+#  17-Dec-2026  bv add tests for suggestion contexts (rcsb_suggest_context)
 ##
 """
 Tests for essential access features of SchemaProvider() module
@@ -37,6 +38,16 @@ HERE = os.path.abspath(os.path.dirname(__file__))
 TOPDIR = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 
 
+class _StubConfig(object):
+    """Minimal stand-in for ConfigUtil() serving a fixed document_helper_configuration section"""
+
+    def __init__(self, sectionD):
+        self.__sectionD = sectionD
+
+    def exportConfig(self, sectionName=None):  # pylint: disable=unused-argument
+        return self.__sectionD
+
+
 class SchemaSearchContextsTests(unittest.TestCase):
     skipFlag = True
 
@@ -67,6 +78,55 @@ class SchemaSearchContextsTests(unittest.TestCase):
     def testSearchGroups(self):
         ok = self.__docHelper.checkSearchGroups()
         self.assertTrue(ok)
+
+    def testAttributeSuggestContexts(self):
+        """Suggestion contexts for pdbx_core_entry from the deployed configuration"""
+        collectionName = "pdbx_core_entry"
+        expectD = {
+            ("audit_author", "identifier_ORCID"): ["completion"],  # exact-match
+            ("diffrn_detector", "type"): ["completion"],  # exact-match, full-text
+            ("exptl", "method"): ["completion"],  # exact-match, suggest
+            ("audit_author", "name"): ["completion", "n-grams"],  # exact-match, full-text, suggest
+            ("struct", "title"): ["n-grams"],  # full-text, suggest
+            ("diffrn_radiation", "monochromator"): [],  # full-text
+            ("cell", "angle_alpha"): [],  # default-match
+        }
+        for (catName, atName), expL in expectD.items():
+            sgL = self.__docHelper.getAttributeSuggestContexts(collectionName, catName, atName)
+            logger.debug("%s %s.%s search %r suggest %r", collectionName, catName, atName, self.__docHelper.getAttributeSearchContexts(collectionName, catName, atName), sgL)
+            self.assertEqual(sgL, expL, "%s.%s" % (catName, atName))
+
+    def testConfiguredSuggestContexts(self):
+        """Suggestion contexts come only from collection_attribute_suggest_contexts"""
+        searchContextL = [
+            {"SEARCH_TYPE": "exact-match", "ATTRIBUTE_NAMES": ["exptl.method", "audit_author.identifier_ORCID", "audit_author.name"]},
+            {"SEARCH_TYPE": "full-text", "ATTRIBUTE_NAMES": ["audit_author.name", "struct.title"]},
+            {"SEARCH_TYPE": "suggest", "ATTRIBUTE_NAMES": ["struct.title"]},
+        ]
+        sectionD = {
+            "collection_attribute_search_contexts": {"listed_col": searchContextL, "empty_col": searchContextL, "unlisted_col": searchContextL},
+            "collection_attribute_suggest_contexts": {
+                "listed_col": [
+                    {"SUGGEST_TYPE": "n-grams", "ATTRIBUTE_NAMES": ["audit_author.name", "struct.title"]},
+                    {"SUGGEST_TYPE": "completion", "ATTRIBUTE_NAMES": ["exptl.method", "audit_author.name"]},
+                    {"SUGGEST_TYPE": "fuzzy", "ATTRIBUTE_NAMES": ["exptl.method"]},
+                    {"SUGGEST_TYPE": "completion", "ATTRIBUTE_NAMES": ["bad.attribute.name"]},
+                ],
+                "empty_col": [],
+            },
+        }
+        docHelper = DocumentDefinitionHelper(cfgOb=_StubConfig(sectionD))
+        # listed collection: only what is configured, in a fixed order; unsupported types and bad names dropped
+        self.assertEqual(docHelper.getAttributeSuggestContexts("listed_col", "exptl", "method"), ["completion"])
+        self.assertEqual(docHelper.getAttributeSuggestContexts("listed_col", "audit_author", "name"), ["completion", "n-grams"])
+        self.assertEqual(docHelper.getAttributeSuggestContexts("listed_col", "struct", "title"), ["n-grams"])
+        self.assertEqual(docHelper.getAttributeSuggestContexts("listed_col", "audit_author", "identifier_ORCID"), [])
+        # listed with an empty list, or not listed at all: nothing, whatever the search contexts are
+        self.assertEqual(docHelper.getAttributeSuggestContexts("empty_col", "exptl", "method"), [])
+        self.assertEqual(docHelper.getAttributeSuggestContexts("unlisted_col", "exptl", "method"), [])
+        # no suggestion context section at all: nothing
+        docHelper = DocumentDefinitionHelper(cfgOb=_StubConfig({"collection_attribute_search_contexts": {"listed_col": searchContextL}}))
+        self.assertEqual(docHelper.getAttributeSuggestContexts("listed_col", "exptl", "method"), [])
 
     @unittest.skipIf(skipFlag, "Troubleshooting test")
     def testUnUsedIndexedItems(self):
@@ -421,6 +481,8 @@ class SchemaSearchContextsTests(unittest.TestCase):
 def schemaSearchGroupSuite():
     suiteSelect = unittest.TestSuite()
     suiteSelect.addTest(SchemaSearchContextsTests("testSearchGroups"))
+    suiteSelect.addTest(SchemaSearchContextsTests("testAttributeSuggestContexts"))
+    suiteSelect.addTest(SchemaSearchContextsTests("testConfiguredSuggestContexts"))
     return suiteSelect
 
 
